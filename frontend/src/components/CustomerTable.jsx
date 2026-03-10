@@ -12,7 +12,9 @@ function CustomerTable({ customers, setCustomers, allCustomers }) {
     InternetService: 'DSL', OnlineSecurity: 'No', OnlineBackup: 'No',
     DeviceProtection: 'No', TechSupport: 'No', StreamingTV: 'No',
     StreamingMovies: 'No', Contract: 'Month-to-month', PaperlessBilling: 'Yes',
-    PaymentMethod: 'Electronic check', MonthlyCharges: '', TotalCharges: ''
+    PaymentMethod: 'Electronic check', MonthlyCharges: '', TotalCharges: '',
+    // Additional fields for complete prediction
+    id: ''
   });
   const [loading, setLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -22,8 +24,19 @@ function CustomerTable({ customers, setCustomers, allCustomers }) {
     e.preventDefault();
     setLoading(true);
     try {
-      const result = await predictChurn(form);
-      setCustomers([...allCustomers, { ...form, ...result, id: Date.now() }]);
+      // Convert numeric fields to numbers
+      const formData = {
+        ...form,
+        SeniorCitizen: Number(form.SeniorCitizen),
+        tenure: Number(form.tenure),
+        MonthlyCharges: Number(form.MonthlyCharges),
+        TotalCharges: Number(form.TotalCharges)
+      };
+      
+      console.log('Sending prediction request with data:', formData);
+      const result = await predictChurn(formData);
+      console.log('Prediction result:', result);
+      setCustomers([...allCustomers, { ...formData, ...result, id: Date.now() }]);
       setForm({
         ...form, 
         customerID: '', 
@@ -32,7 +45,8 @@ function CustomerTable({ customers, setCustomers, allCustomers }) {
         TotalCharges: ''
       });
     } catch (error) {
-      alert('Prediction failed. Make sure the ML API is running.');
+      console.error('Prediction error:', error);
+      alert('Prediction failed. Check console for details. Make sure ML API is running on port 5000.');
     }
     setLoading(false);
   };
@@ -48,7 +62,18 @@ function CustomerTable({ customers, setCustomers, allCustomers }) {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
+    const newForm = { ...form, [name]: value };
+    
+    // Auto-calculate TotalCharges when MonthlyCharges or tenure changes
+    if (name === 'MonthlyCharges' || name === 'tenure') {
+      const monthly = name === 'MonthlyCharges' ? Number(value) : Number(form.MonthlyCharges);
+      const tenureVal = name === 'tenure' ? Number(value) : Number(form.tenure);
+      if (monthly && tenureVal) {
+        newForm.TotalCharges = monthly * tenureVal;
+      }
+    }
+    
+    setForm(newForm);
   };
 
   return (
@@ -116,8 +141,9 @@ function CustomerTable({ customers, setCustomers, allCustomers }) {
               step="0.01" 
               name="TotalCharges"
               value={form.TotalCharges}
-              onChange={handleInputChange} 
-              required 
+              readOnly
+              title="Auto-calculated from Monthly Charges × Tenure"
+              style={{ backgroundColor: '#f0f0f0' }}
             />
           </label>
         </div>
